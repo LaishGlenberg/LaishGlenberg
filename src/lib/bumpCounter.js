@@ -21,6 +21,29 @@ import { db } from "./firebase.js";
 /** How many bump times the document keeps. Older ones fall off the front. */
 export const HISTORY_LIMIT = 200;
 
+/**
+ * The longest sit is measured over the last 10 gaps, dropping any gap longer
+ * than 10 minutes: a break that long is a walk away from the desk, not a sit,
+ * and it just shrinks the sample instead of being backfilled.
+ */
+const SIT_WINDOW = 10;
+const SIT_MAX_GAP_MS = 10 * 60 * 1000;
+
+/**
+ * Longest gap among the last `window` gaps, ignoring gaps over `maxGapMs`.
+ * Returns 0 when nothing qualifies yet.
+ */
+export function longestSit(times, window = SIT_WINDOW, maxGapMs = SIT_MAX_GAP_MS) {
+  let longest = 0;
+
+  for (let i = times.length - 1; i > 0 && times.length - 1 - i < window; i -= 1) {
+    const gap = times[i] - times[i - 1];
+    if (gap <= maxGapMs && gap > longest) longest = gap;
+  }
+
+  return longest;
+}
+
 const counterRef = () => doc(db, BUMP_COUNTER.collection, BUMP_COUNTER.doc);
 
 /** Firestore Timestamp | number | missing -> epoch ms. */

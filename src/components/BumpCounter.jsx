@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BUMP_COUNTER } from "../config.js";
-import { addBump, subscribeCounter } from "../lib/bumpCounter.js";
+import { addBump, longestSit, subscribeCounter } from "../lib/bumpCounter.js";
 
 /** "just now", "42s ago", "7m ago", "3h ago", "2d ago". */
 function timeAgo(then, now) {
@@ -109,6 +109,7 @@ export default function BumpCounter() {
   }, [times]);
 
   const lastBump = times.length ? times[times.length - 1] : 0;
+  const longest = useMemo(() => longestSit(times), [times]);
   const status = error ? "is-error" : saving ? "is-saving" : "";
 
   return (
@@ -131,6 +132,7 @@ export default function BumpCounter() {
           {count !== null && (
             <p className="bump__meta">
               {lastBump ? `Last bump ${timeAgo(lastBump, now)}` : "No bumps yet"}
+              {longest ? ` · longest sit ${formatGap(longest)}` : ""}
             </p>
           )}
         </div>
