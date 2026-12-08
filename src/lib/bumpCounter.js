@@ -29,6 +29,8 @@ export const HISTORY_LIMIT = 200;
 const SIT_WINDOW = 10;
 const SIT_MAX_GAP_MS = 10 * 60 * 1000;
 
+export { SIT_WINDOW, SIT_MAX_GAP_MS };
+
 /**
  * Longest gap among the last `window` gaps, ignoring gaps over `maxGapMs`.
  * Returns 0 when nothing qualifies yet.
@@ -89,6 +91,24 @@ export async function addBump() {
     transaction.set(
       counterRef(),
       { count: (Number(data.count) || 0) + 1, updatedAt: now, history },
+      { merge: true },
+    );
+  });
+}
+
+/** Drops the newest bump and its time, so the count and the sits rewind with it. */
+export async function removeBump() {
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(counterRef());
+    const data = snapshot.data() ?? {};
+    const history = readHistory(data).map(Timestamp.fromMillis);
+
+    if (!history.length) return;
+    history.pop();
+
+    transaction.set(
+      counterRef(),
+      { count: Math.max(0, (Number(data.count) || 0) - 1), history },
       { merge: true },
     );
   });

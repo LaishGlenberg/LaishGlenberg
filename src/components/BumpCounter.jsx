@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BUMP_COUNTER } from "../config.js";
-import { addBump, longestSit, subscribeCounter } from "../lib/bumpCounter.js";
+import {
+  addBump,
+  longestSit,
+  removeBump,
+  SIT_MAX_GAP_MS,
+  SIT_WINDOW,
+  subscribeCounter,
+} from "../lib/bumpCounter.js";
 
 /** "just now", "42s ago", "7m ago", "3h ago", "2d ago". */
 function timeAgo(then, now) {
@@ -58,6 +65,15 @@ export default function BumpCounter() {
     });
   }, []);
 
+  // Backspace takes the last bump back — the count, the log and the sits all
+  // rewind, because everything is derived from `times`.
+  const undo = useCallback(() => {
+    setTick((t) => t + 1);
+    removeBump().catch(() => {
+      setError("Couldn't undo that bump — the counter will catch up when Firestore is reachable.");
+    });
+  }, []);
+
   // One live subscription does the polling, multi-tab sync and the initial read.
   useEffect(() => {
     const unsubscribe = subscribeCounter(
@@ -85,19 +101,22 @@ export default function BumpCounter() {
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.code !== "Space" && event.key !== " ") return;
+      const isBump = event.code === "Space" || event.key === " ";
+      const isUndo = event.key === "Backspace";
+      if (!isBump && !isUndo) return;
       if (event.repeat) return;
 
       const tag = event.target.tagName;
       if (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
 
       event.preventDefault();
-      bump();
+      if (isBump) bump();
+      else undo();
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bump]);
+  }, [bump, undo]);
 
   // Newest first, each with the wait since the bump before it.
   const rows = useMemo(() => {
@@ -125,6 +144,15 @@ export default function BumpCounter() {
 
       <section className="bump__stage">
         <div className="bump__counter">
+          {longest > 0 && (
+            <p className="bump__sit">
+              <span className="bump__sit-label">Longest sit</span>
+              <span className="bump__sit-value">{formatGap(longest)}</span>
+              <span className="bump__sit-note">
+                for last {SIT_WINDOW} sits (&lt;{formatGap(SIT_MAX_GAP_MS)})
+              </span>
+            </p>
+          )}
           <h1 className="bump__label">{BUMP_COUNTER.label}</h1>
           <p key={tick} className={tick ? "bump__count is-tick" : "bump__count"}>
             {count === null ? <span className="bump__loading">Loading…</span> : count.toLocaleString()}
@@ -132,7 +160,6 @@ export default function BumpCounter() {
           {count !== null && (
             <p className="bump__meta">
               {lastBump ? `Last bump ${timeAgo(lastBump, now)}` : "No bumps yet"}
-              {longest ? ` · longest sit ${formatGap(longest)}` : ""}
             </p>
           )}
         </div>
