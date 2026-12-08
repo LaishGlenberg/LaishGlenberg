@@ -6,7 +6,7 @@ import { getApps, initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBTOjmbvUY0n2JAzfA6PYtc-DuxsPqykRM",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: "glenbergtech.firebaseapp.com",
   projectId: "glenbergtech",
   storageBucket: "glenbergtech.firebasestorage.app",
