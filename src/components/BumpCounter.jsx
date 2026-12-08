@@ -1,14 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUMP_COUNTER } from "../config.js";
-import { incrementCount, readCount } from "../lib/bumpCounter.js";
+import { incrementCount, markBump, readCount, readLastBump } from "../lib/bumpCounter.js";
 
 const POLL_MS = 4000;
+
+/** "just now", "42s ago", "7m ago", "3h ago", "2d ago". */
+function timeAgo(then, now) {
+  const seconds = Math.round((now - then) / 1000);
+  if (seconds < 5) return "just now";
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
 
 export default function BumpCounter() {
   const [count, setCount] = useState(null);
   const [pending, setPending] = useState(0);
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
+  const [lastBump, setLastBump] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
   const pendingRef = useRef(0);
 
   // While a bump is in flight the local number is ahead of the server, so reads
@@ -21,10 +35,15 @@ export default function BumpCounter() {
   }, []);
 
   const bump = useCallback(() => {
+    const at = Date.now();
     setTick((t) => t + 1);
     setCount((current) => (current ?? 0) + 1);
+    setLastBump(at);
     pendingRef.current += 1;
     setPending((p) => p + 1);
+
+    // Fire and forget: a stamp that fails to land is corrected by the next poll.
+    markBump(at).catch(() => {});
 
     incrementCount()
       .then((next) => {
@@ -50,6 +69,10 @@ export default function BumpCounter() {
           setError("");
         })
         .catch(() => alive && setError("Lost touch with the counter — bumps will sync when it's back."));
+
+      readLastBump()
+        .then((at) => alive && at > 0 && setLastBump(at))
+        .catch(() => {});
     };
 
     sync();
@@ -65,6 +88,12 @@ export default function BumpCounter() {
 
   useEffect(() => {
     document.title = `${BUMP_COUNTER.label} — Laish Glenberg`;
+  }, []);
+
+  // Keeps "3m ago" honest without touching the network.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -101,6 +130,11 @@ export default function BumpCounter() {
         <p key={tick} className={tick ? "bump__count is-tick" : "bump__count"}>
           {count === null ? <span className="bump__loading">Loading…</span> : count.toLocaleString()}
         </p>
+        {lastBump !== null && (
+          <p className="bump__meta">
+            {lastBump === 0 ? "No bumps yet" : `Last bump ${timeAgo(lastBump, now)}`}
+          </p>
+        )}
       </section>
 
       <footer className="bump__foot">
