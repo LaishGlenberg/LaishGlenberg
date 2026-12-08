@@ -1,57 +1,72 @@
-// Abacus (abacus.jasoncameron.dev) — free, unlisted counters, no account.
-// Namespace is the site's domain, per their docs. Rate limit: 30 req / 10 s per
-// IP, and a miss is either a not-yet-created key (404) or a transient 5xx, so
-// every call retries once before it gives up.
+// Firestore-backed bump counter. Everything lives in one document:
 //
-// Abacus only stores one integer per key, so "time since the last bump" is a
-// second counter: `last-bump` holds an epoch-ms value written with /set, the one
-// endpoint that needs the counter's admin key (it is public in the bundle and
-// controls that key only).
+//   counters/bumps = {
+//     count: 42,
+//     updatedAt: <Timestamp>,
+//     history: [<Timestamp>, ...],   // oldest first, newest 200 kept
+//   }
+//
+// A bump is a transaction: read the document, add one, append the time. Two tabs
+// bumping at the same moment therefore serialise instead of overwriting each
+// other. The page subscribes with onSnapshot, so a write shows up locally before
+// the server acknowledges it and other open screens catch up on their own.
+//
+// Security rules must allow read + create/update on this one document — see
+// AGENTS.md for the exact rule.
 
+import { doc, onSnapshot, runTransaction, Timestamp } from "firebase/firestore";
 import { BUMP_COUNTER } from "../config.js";
+import { db } from "./firebase.js";
 
-const BASE = "https://abacus.jasoncameron.dev";
-const RETRY_CAP_MS = 3000;
+/** How many bump times the document keeps. Older ones fall off the front. */
+export const HISTORY_LIMIT = 200;
 
-const endpoint = (action, key = BUMP_COUNTER.name) =>
-  `${BASE}/${action}/${BUMP_COUNTER.namespace}/${key}`;
+const counterRef = () => doc(db, BUMP_COUNTER.collection, BUMP_COUNTER.doc);
 
-async function request(url, init = {}, allowRetry = true) {
-  const res = await fetch(url, {
-    ...init,
-    headers: { Accept: "application/json", ...init.headers },
-    cache: "no-store",
+/** Firestore Timestamp | number | missing -> epoch ms. */
+const toMillis = (value) => {
+  if (typeof value?.toMillis === "function") return value.toMillis();
+  return typeof value === "number" ? value : 0;
+};
+
+const readHistory = (data) =>
+  (Array.isArray(data?.history) ? data.history : []).map(toMillis).filter(Boolean);
+
+const toState = (snapshot) => {
+  const data = snapshot.data() ?? {};
+  return {
+    count: Number(data.count) || 0,
+    times: readHistory(data),
+  };
+};
+
+/**
+ * Watches the counter. Calls `onData({ count, times }, hasPendingWrites)` on
+ * every local or remote change; `onError` fires if the listener dies (usually
+ * rules or a missing database).
+ */
+export const subscribeCounter = (onData, onError) =>
+  onSnapshot(
+    counterRef(),
+    (snapshot) => onData(toState(snapshot), snapshot.metadata.hasPendingWrites),
+    onError,
+  );
+
+/** Adds one bump and its timestamp. Resolves once the server has them. */
+export async function addBump() {
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(counterRef());
+    const data = snapshot.data() ?? {};
+    const now = Timestamp.now();
+    const history = readHistory(data).map(Timestamp.fromMillis);
+
+    history.push(now);
+    if (history.length > HISTORY_LIMIT) history.splice(0, history.length - HISTORY_LIMIT);
+
+    transaction.set(
+      counterRef(),
+      { count: (Number(data.count) || 0) + 1, updatedAt: now, history },
+      { merge: true },
+    );
   });
-  const body = await res.json().catch(() => null);
-
-  if (res.ok && typeof body?.value === "number") return body.value;
-  // Nothing has touched this counter yet — that is a zero, not a failure.
-  if (res.status === 404) return 0;
-
-  if (allowRetry) {
-    const wait = Math.min(Number(res.headers.get("Retry-After")) || 800, RETRY_CAP_MS);
-    await new Promise((resolve) => setTimeout(resolve, wait));
-    return request(url, init, false);
-  }
-
-  throw new Error(body?.error || `Counter API responded ${res.status}`);
 }
-
-/** Current count, without changing it. */
-export const readCount = () => request(endpoint("get"));
-
-/** Adds one bump (creating the counter if it is the first) and returns the total. */
-export const incrementCount = () => request(endpoint("hit"));
-
-/** Epoch ms of the last bump, or 0 if no bump has been recorded yet. */
-export const readLastBump = () => request(endpoint("get", BUMP_COUNTER.clockName));
-
-/** Stamps the last-bump counter with `timestamp`. */
-export const markBump = (timestamp) =>
-  request(endpoint("set", BUMP_COUNTER.clockName) + `?value=${timestamp}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${BUMP_COUNTER.clockKey}`,
-      "Content-Type": "application/json",
-    },
-  });

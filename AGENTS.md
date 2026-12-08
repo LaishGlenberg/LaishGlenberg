@@ -47,3 +47,38 @@ only animated while centred on screen. Pipeline for adding one:
 Projects without a recording just point `image` at the 1200x675 card at
 `assets/images/work/<repo>.png` and need neither `thumb`, `imageFit` nor
 `imageSize`.
+
+## Bump counter (Firestore)
+
+`/bump-counter` is the only Firebase page. It reads and writes one document in
+the `glenbergtech` project:
+
+```
+counters/bumps = { count: 42, updatedAt: <Timestamp>, history: [<Timestamp>, ...] }
+```
+
+- `src/lib/firebase.js` — web config, `db` export. No analytics is initialised:
+  the portfolio does not read it and the SDK is lazy-loaded with the counter.
+- `src/lib/bumpCounter.js` — `subscribeCounter()` wraps `onSnapshot` (initial
+  read, ~instant local echo of a write, and multi-tab live sync in one call);
+  `addBump()` increments `count` and appends `Timestamp.now()` inside
+  `runTransaction`, so simultaneous tabs serialise instead of overwriting. The
+  document keeps the newest `HISTORY_LIMIT` (200) times.
+- `src/components/BumpCounter.jsx` — renders `history` newest first as
+  `time` + `+gap since the previous bump` in the side panel.
+- `firebase-admin.js` / `glenbergtech-firebase-adminsdk-*.json` — local,
+  gitignored admin helper and service account. `npm i firebase-admin` before
+  running; the site never imports them.
+
+Firestore rules must open exactly that document (public by design, like the old
+Abacus counter was). The bare minimum:
+
+```
+match /counters/bumps {
+  allow read, write: if true;
+}
+```
+
+The counter is a toy, so open write on one document is the accepted trade. To
+reject malformed writes later, add a shape check that also works on `create`
+(there is no `resource` yet, so compare `getAfter()` with `get()`).

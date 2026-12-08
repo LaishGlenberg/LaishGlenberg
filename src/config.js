@@ -104,17 +104,12 @@ export const FOOTER = {
   ],
 };
 
-// /bump-counter — the workshop counter. Counters live on Abacus
-// (abacus.jasoncameron.dev): free, no account, unlisted unless you know the key.
-// The namespace is this site's domain, so the slug needs no setup beyond this.
-//
-// `last-bump` is a second counter holding the epoch ms of the latest bump, so the
-// page can show time since. Writing it needs its admin key — it ships in the
-// bundle and can only rewrite that one counter, so keep it scoped to this use.
+// /bump-counter — the workshop counter. It lives in Firestore (project
+// `glenbergtech`, see src/lib/firebase.js) as a single document holding the
+// total and the times of the most recent bumps. Public reads and writes are
+// limited to that document by the security rules noted in AGENTS.md.
 export const BUMP_COUNTER = {
-  namespace: "laishglenberg.github.io",
-  name: "bumps",
   label: "Chair bumps",
-  clockName: "last-bump",
-  clockKey: "3b65ef61-f440-4e6e-80fc-5eeb76864367",
+  collection: "counters",
+  doc: "bumps",
 };
