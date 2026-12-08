@@ -1,0 +1,102 @@
+/* /bump-counter -------------------------------------------------------- */
+
+.bump {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100svh;
+  padding: var(--space-5) var(--gutter);
+}
+
+.bump__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.bump__mark {
+  font-size: 1.1rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.bump__back {
+  font-size: var(--step-small);
+  color: var(--muted);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.bump__back:hover {
+  color: var(--ink);
+}
+
+.bump__stage {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.bump__label {
+  font-size: var(--step-small);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bump__count {
+  /* Holds the box while the first read lands, so nothing shifts on load. */
+  display: grid;
+  place-items: center;
+  min-height: 0.82em;
+  font-size: clamp(5rem, 22vw, 20rem);
+  font-weight: 800;
+  line-height: 0.82;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Placeholder for the number, so the wait reads as loading rather than blank. */
+.bump__loading {
+  font-size: var(--step-small);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.bump__foot {
+  justify-self: center;
+}
+
+.bump__status {
+  font-size: var(--step-small);
+  color: var(--muted);
+}
+
+.bump__status.is-error {
+  color: #b4342a;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bump__count.is-tick {
+    animation: bump-tick var(--dur-fast) var(--ease-out);
+  }
+
+  @keyframes bump-tick {
+    from {
+      transform: scale(1.06);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+}
+
+/* Phone: the number stays the hero, the rest shrinks to fit one screen. */
+@media (max-width: 600px) {
+  .bump__back {
+    display: none;
+  }
+}

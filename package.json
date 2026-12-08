@@ -6,7 +6,7 @@
   "scripts": {
     "fetch-data": "node scripts/fetch-repos.js",
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/copy-404.js",
     "preview": "vite preview"
   },
   "dependencies": {

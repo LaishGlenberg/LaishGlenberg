@@ -103,3 +103,12 @@ export const FOOTER = {
     { label: "LinkedIn", href: SITE.linkedin },
   ],
 };
+
+// /bump-counter — the workshop counter. Counters live on Abacus
+// (abacus.jasoncameron.dev): free, no account, unlisted unless you know the key.
+// The namespace is this site's domain, so the slug needs no setup beyond this.
+export const BUMP_COUNTER = {
+  namespace: "laishglenberg.github.io",
+  name: "bumps",
+  label: "Chair bumps",
+};
